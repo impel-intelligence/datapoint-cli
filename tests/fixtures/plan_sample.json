@@ -1,0 +1,13 @@
+{
+  "plan": {
+    "name": "Logo A vs B",
+    "task_type": "comparison",
+    "max_responses_per_datapoint": 20,
+    "datapoints": [
+      { "context": "Which logo is more memorable?" }
+    ]
+  },
+  "summary": "Compare logo A and B for memorability",
+  "estimated_cost_credits": 100,
+  "warnings": []
+}
