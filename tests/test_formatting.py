@@ -105,6 +105,50 @@ def test_render_responses_includes_label():
     assert "Logo A" in out
 
 
+def test_render_responses_groups_by_annotator():
+    out = f.render_responses(
+        {
+            "responses": [
+                {"annotator_id": "anon_a", "response": "yes", "datapoint_index": 0},
+                {"annotator_id": "anon_a", "response": "no", "datapoint_index": 1},
+                {"annotator_id": "anon_b", "response": "yes", "datapoint_index": 0},
+            ],
+            "total_responses": 3,
+            "total_pages": 1,
+        },
+        job_id="job_1",
+        page=1,
+        per_page=100,
+    )
+    assert "Annotator anon_a (2 responses):" in out
+    assert "Annotator anon_b (1 response):" in out
+    # Blocks preserve the server's annotator order.
+    assert out.index("anon_a") < out.index("anon_b")
+    assert "More responses" not in out
+
+
+def test_render_responses_uses_server_total_pages():
+    # Pages overshoot per_page under annotator grouping: 8 of 12 rows on page
+    # 1 of 2. The naive row-count estimate would claim 3 pages.
+    row = {"annotator_id": "anon_a", "response": "yes", "datapoint_index": 0}
+    out = f.render_responses(
+        {"responses": [row] * 8, "total_responses": 12, "total_pages": 2},
+        job_id="job_1",
+        page=1,
+        per_page=5,
+    )
+    assert "(page 1 of 2)" in out
+    assert "--page 2" in out
+    out_last = f.render_responses(
+        {"responses": [row] * 4, "total_responses": 12, "total_pages": 2},
+        job_id="job_1",
+        page=2,
+        per_page=5,
+    )
+    assert "(page 2 of 2)" in out_last
+    assert "More responses" not in out_last
+
+
 def test_render_subscription():
     out = f.render_subscription(
         {"tier": "pro", "status": "active", "monthly_credits": 1000, "current_period_end": "2026-07-01T00:00:00Z"}

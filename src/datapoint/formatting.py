@@ -367,7 +367,7 @@ def _format_chain_outcome(r: dict) -> str:
     return f"chain: {' / '.join(parts)}" if parts else ""
 
 
-def _format_response_row(r: dict) -> str:
+def _format_response_row(r: dict, include_annotator: bool = True) -> str:
     annotator = (r.get("annotator_id") or "?")[:8]
     timestamp = r.get("timestamp") or "?"
     response_text = r.get("response")
@@ -381,7 +381,8 @@ def _format_response_row(r: dict) -> str:
     loc_str = f" — {location}" if location else ""
     chain_outcome = _format_chain_outcome(r)
     outcome_str = f" [{chain_outcome}]" if chain_outcome else ""
-    return f"{annotator} @ {timestamp}: {rendered}{rt_str}{loc_str}{outcome_str}"
+    prefix = f"{annotator} @ {timestamp}" if include_annotator else f"@ {timestamp}"
+    return f"{prefix}: {rendered}{rt_str}{loc_str}{outcome_str}"
 
 
 def render_responses(
@@ -401,9 +402,16 @@ def render_responses(
     steps_meta = data.get("steps")
     is_chain = bool(steps_meta) or any(r.get("step_index") is not None for r in responses)
 
+    # Pages hold whole annotator groups, so they can exceed per_page and the
+    # page count is not derivable from total/per_page. Older servers don't
+    # send total_pages; estimate from the row count for them.
+    total_pages = data.get("total_pages")
+    if total_pages is None:
+        total_pages = -(-total // per_page) if per_page > 0 else 1
+
     lines = [
         f"Raw responses — job {job_id}",
-        f"Showing {len(responses)} of {total} total (page {page}, {per_page} per page)",
+        f"Showing {len(responses)} of {total} total (page {page} of {total_pages})",
     ]
     if include_abandoned:
         lines.append("Including answers from abandoned chains.")
@@ -438,37 +446,33 @@ def render_responses(
         if instruction or opts:
             lines.append("")
 
-    if is_chain:
-        by_dp_step: dict[int, dict[int, list[dict]]] = {}
-        for r in responses:
-            dp = r.get("datapoint_index", -1)
-            si = r.get("step_index", -1)
-            by_dp_step.setdefault(dp, {}).setdefault(si, []).append(r)
-        for dp_idx in sorted(by_dp_step):
-            steps = by_dp_step[dp_idx]
-            total_rows = sum(len(rs) for rs in steps.values())
-            lines.append(
-                f"Datapoint {dp_idx} ({_pluralize(total_rows, 'response')} across {_pluralize(len(steps), 'step')}):"
-            )
-            for step_idx in sorted(steps):
-                items = steps[step_idx]
-                tt = items[0].get("task_type", "?")
-                lines.append(f"  Step {step_idx} [{tt}] — {_pluralize(len(items), 'response')}:")
-                for r in items:
-                    lines.append(f"    - {_format_response_row(r)}")
-            lines.append("")
-    else:
-        by_datapoint: dict[int, list[dict]] = {}
-        for r in responses:
-            by_datapoint.setdefault(r.get("datapoint_index", -1), []).append(r)
-        for idx in sorted(by_datapoint):
-            items = by_datapoint[idx]
-            lines.append(f"Datapoint {idx} ({_pluralize(len(items), 'response')}):")
-            for r in items:
-                lines.append(f"  - {_format_response_row(r)}")
-            lines.append("")
+    # Rows arrive annotator-major (each page holds whole annotator answer
+    # sets, in earliest-activity order) — render one block per annotator.
+    by_annotator: dict[str, list[dict]] = {}
+    for r in responses:
+        by_annotator.setdefault(r.get("annotator_id") or "?", []).append(r)
 
-    total_pages = -(-total // per_page) if per_page > 0 else 1
+    for annotator, items in by_annotator.items():
+        if is_chain:
+            datapoints = {r.get("datapoint_index", -1) for r in items}
+            lines.append(
+                f"Annotator {annotator[:8]} ({_pluralize(len(items), 'answer')} "
+                f"across {_pluralize(len(datapoints), 'datapoint')}):"
+            )
+            for r in items:
+                dp = r.get("datapoint_index", "?")
+                si = r.get("step_index", "?")
+                tt = r.get("task_type", "?")
+                lines.append(
+                    f"  - Datapoint {dp}, step {si} [{tt}]: {_format_response_row(r, include_annotator=False)}"
+                )
+        else:
+            lines.append(f"Annotator {annotator[:8]} ({_pluralize(len(items), 'response')}):")
+            for r in items:
+                dp = r.get("datapoint_index", "?")
+                lines.append(f"  - Datapoint {dp}: {_format_response_row(r, include_annotator=False)}")
+        lines.append("")
+
     if page < total_pages:
         lines.append(f"More responses available — re-run with --page {page + 1}.")
     return "\n".join(lines)

@@ -165,7 +165,13 @@ def survey_status(ctx, job_id, with_results, as_json):
 @survey.command("responses")
 @click.argument("job_id")
 @click.option("--page", type=int, default=1, show_default=True)
-@click.option("--per-page", type=int, default=100, show_default=True, help="Responses per page (max 200).")
+@click.option(
+    "--per-page",
+    type=int,
+    default=100,
+    show_default=True,
+    help="Minimum responses per page; pages keep each annotator's full answer set together.",
+)
 @click.option("--include-abandoned", is_flag=True, help="Include answers from abandoned chains.")
 @click.option("--include-in-progress", is_flag=True, help="Include answers from in-flight chains.")
 @json_option
