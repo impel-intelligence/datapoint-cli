@@ -121,6 +121,18 @@ def test_describe_media_error_codes():
     assert f.describe_media_error("plain string") == "plain string"
 
 
+def test_describe_video_validation_errors():
+    unsupported = {
+        "code": "unsupported_video_format",
+        "message": "Unsupported video codec: hevc. Supported: h264.",
+    }
+    assert f.describe_media_error(unsupported) == unsupported["message"]
+    assert f.describe_media_error({"code": "invalid_video", "reason": "The file is not a readable video."}) == (
+        "The file is not a readable video."
+    )
+    assert "temporarily unavailable" in f.describe_media_error({"code": "video_validation_unavailable"})
+
+
 def test_render_report_statuses():
     assert "not started" in f.render_report({"job_id": "j", "status": "not_started"}).lower()
     assert "generating" in f.render_report({"job_id": "j", "status": "generating"}).lower()

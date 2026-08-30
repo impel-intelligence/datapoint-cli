@@ -65,6 +65,10 @@ datapoint filters [--country C] [--region R] [--city K] [--postal P]
 Every read command supports `--json` for machine-readable output you can pipe
 into `jq` or another tool.
 
+Video uploads accept browser-compatible H.264 MP4/MOV or VP8/VP9 WebM files.
+The API validates the actual media bytes before storage and reports unsupported,
+unreadable, or temporarily unprobeable videos directly in the CLI.
+
 ## How `survey create` works
 
 `survey create` reserves credits and dispatches paid human work within seconds —
